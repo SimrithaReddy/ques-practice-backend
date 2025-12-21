@@ -569,6 +569,7 @@ export const updateUserTestResponseService = async (req: Request, res: Response)
         if (res_sts === 1) received_marks = marks;
         if (Number(submission_sts) !== 1 && Number(submission_sts)) user_submission_sts = Number(submission_sts);
 
+        console.log(user_submission_sts);
 
         const updateResponseSheet = await UserTestResponseColln.updateOne(
             {
@@ -580,7 +581,7 @@ export const updateUserTestResponseService = async (req: Request, res: Response)
                     "response_sheet.$.choosen_option_ids": choosen_option_ids,
                     "response_sheet.$.res_sts": res_sts,
                     "response_sheet.$.received_marks": received_marks,
-                    "response_sheet.$.submission_sts": user_submission_sts,
+                    submission_sts: user_submission_sts,
                 },
                 $inc: {
                     "response_sheet.$.time_duration": Math.max(time_duration, 0),
