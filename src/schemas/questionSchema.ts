@@ -41,6 +41,7 @@ const questionSchema = new mongoose.Schema(
             default: "easy",
             enum: ["easy", "medium", "hard"]
         },
+        explanation: { type: String, default: "" },
         createdAt: { type: Date, default: IndianDateTime },
         updatedAt: { type: Date, default: IndianDateTime },
     }

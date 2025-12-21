@@ -2,6 +2,10 @@ import { Request, Response } from "express";
 import questionColln from "../schemas/questionSchema";
 import subjectsColln from "../schemas/subjectSchema";
 import mongoose from "mongoose";
+import UserColln from "../schemas/userSchema";
+import UserTestResponseColln from "../schemas/userTestResponseSchema";
+import QuestionColln from "../schemas/questionSchema";
+import { IndianDateTime } from "../utils/timeStamps";
 
 
 export const insertAllQuestionsService = async (req: Request, res: Response) => {
@@ -144,12 +148,13 @@ export const getChaptersService = async (req: Request, res: Response) => {
         ]);
 
 
-        return res.status(200).send({ data: insertData });
+        return res.status(200).send({ data: insertData?.[0]?.chapters || [] });
     }
     catch (error: any) {
         res.status(500).json({ message: "Unknown error occurred" });
     }
 };
+
 
 export const getSubjectsService = async (req: Request, res: Response) => {
     try {
@@ -173,6 +178,501 @@ export const getSubjectsService = async (req: Request, res: Response) => {
         res.status(500).json({ message: "Unknown error occurred" });
     }
 };
+
+
+export const signInService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { email, pswd } = data;
+
+
+        const insertData = await UserColln.aggregate([
+            {
+                $match: {
+                    email: email,
+                    pswd: pswd
+                }
+            }
+        ]);
+
+
+
+        if (insertData?.length) {
+            return res.status(200).send({ status: 200, data: insertData?.[0] });
+        };
+
+        return res.status(200).send({ status: 204, message: "Invalid credentials", data: insertData });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
+export const getTestQuestionsService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        let { user_id, test_response_id, subject_id, chapter_id, ques_count, chap_name } = data;
+
+        if (!chapter_id) {
+            chapter_id = null
+        } else {
+            chapter_id = new mongoose.Types.ObjectId(chapter_id);
+        };
+
+
+        if (test_response_id) {
+            const quesResponse = await getUserTestResponseQuestionsService(data);
+            if (quesResponse.errMsg) {
+                return res.status(500).send({ status: 500, data: quesResponse });
+            };
+            return res.status(200).send({ status: 200, data: quesResponse });
+        };
+
+
+
+        const getData = await UserTestResponseColln.aggregate([
+            {
+                $match: {
+                    user_id: new mongoose.Types.ObjectId(user_id),
+                    subject_id: new mongoose.Types.ObjectId(subject_id),
+                    chapter_id: chapter_id,
+                    // submission_sts: 2
+                }
+            },
+            { $unwind: "$response_sheet" },
+            {
+                $facet: {
+                    wrong_ids: [
+                        { $match: { "response_sheet.res_sts": { $in: [2, 3] } } },
+                        {
+                            $group: {
+                                _id: null,
+                                wrong_ques_ids: { $addToSet: "$response_sheet.ques_id" }
+                            }
+                        }
+                    ],
+                    all_ids: [
+                        {
+                            $group: {
+                                _id: null,
+                                all_ques_ids: { $addToSet: "$response_sheet.ques_id" }
+                            }
+                        }
+                    ],
+                }
+            }
+        ]);
+
+        const { wrong_ids, all_ids } = getData?.[0] || {};
+        const { all_ques_ids } = all_ids?.[0] || {};
+        const { wrong_ques_ids } = wrong_ids?.[0] || {};
+
+
+
+        // return res.status(200).send({
+        //     status: 200,
+        //     data: getData?.[0]
+        // });
+
+
+        const noMatchAllQuesIdsQuery: any = {};
+        const noMatchWrongQuesIdsQuery: any = {};
+
+        if (all_ques_ids?.length) {
+            noMatchAllQuesIdsQuery._id = { $nin: all_ques_ids };
+        };
+        if (wrong_ques_ids?.length) {
+            noMatchWrongQuesIdsQuery._id = { $nin: wrong_ques_ids };
+        };
+
+
+        const resultantQuestionsArr = [];
+
+        const getQuestions = await QuestionColln.aggregate([
+            {
+                $match: {
+                    subject_id: new mongoose.Types.ObjectId(subject_id),
+                    chapter_id: chapter_id,
+                    ...noMatchAllQuesIdsQuery
+                }
+            },
+            { $limit: Number(ques_count) }
+        ]);
+
+        // console.log(JSON.stringify([
+        //     {
+        //         $match: {
+        //             subject_id: new mongoose.Types.ObjectId(subject_id),
+        //             chapter_id: chapter_id,
+        //             ...noMatchAllQuesIdsQuery
+        //         }
+        //     },
+        //     { $limit: Number(ques_count) }
+        // ], null, 2));
+
+        resultantQuestionsArr.push(...getQuestions);
+
+        // console.log(resultantQuestionsArr.length, "resultantQuestionsArr.length>>>>>>>>>>>>>>>");
+
+        if (!getQuestions.length) {
+            const getWrongQues = await QuestionColln.aggregate([
+                {
+                    $match: {
+                        subject_id: new mongoose.Types.ObjectId(subject_id),
+                        chapter_id: chapter_id,
+                        ...noMatchWrongQuesIdsQuery
+                    }
+                },
+                { $limit: Number(ques_count) }
+            ]);
+
+
+            resultantQuestionsArr.push(...getWrongQues);
+        };
+
+        // return res.status(200).send({
+        //     status: 200,
+        //     data: resultantQuestionsArr
+        // });
+
+
+        const maxTestCount = await UserTestResponseColln.aggregate([
+            {
+                $match: {
+                    user_id: new mongoose.Types.ObjectId(user_id),
+                    subject_id: new mongoose.Types.ObjectId(subject_id),
+                }
+            },
+            { $count: "count" }
+        ]);
+
+
+        const count = maxTestCount?.[0]?.count || 0;
+
+        let test_name = `Test ${count + 1}`;
+
+        if (chap_name) {
+            test_name = `${chap_name}-Test ${count + 1}`;
+        };
+
+        const toAddPayload: any = {
+            user_id,
+            test_name: test_name,
+            subject_id,
+            chapter_id,
+            ttl_test_marks: 0,
+            ttl_user_achieved_marks: 0,
+            response_sheet: []
+        };
+
+        // Make sure this is initialized somewhere before:
+        toAddPayload.response_sheet = [];
+
+        // Safer: if resultantQuestionsArr might be undefined/null, default to []
+        resultantQuestionsArr.forEach((eachQues) => {
+            toAddPayload.ttl_test_marks += eachQues.marks ?? 1;
+
+            toAddPayload.response_sheet.push({
+                ques_id: eachQues._id,
+                marks: eachQues.marks,
+                choosen_option_ids: [],
+                res_sts: 3, // 1-Correct, 2-Wrong, 3-Not Attempted
+                time_duration: 0
+            });
+        });
+
+
+        if (toAddPayload?.response_sheet?.length) {
+            const addData: any = await UserTestResponseColln.create(toAddPayload);
+
+            const response_sheet = addData?.response_sheet || [];
+
+
+            resultantQuestionsArr?.map((eachQues) => {
+                const { _id } = eachQues;
+
+                const matchingDoc = response_sheet?.find((eachRes: any) => eachRes.ques_id?.toString() === _id?.toString());
+
+                eachQues.response_sheet_id = matchingDoc?._id || "";
+            });
+
+
+            return res.status(200).send({
+                status: 200,
+                data: {
+                    quesData: resultantQuestionsArr,
+                    test_response_id: addData._id,
+                }
+            });
+        };
+
+        return res.status(200).send({ status: 200, data: { quesData: resultantQuestionsArr } });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
+const getUserTestResponseQuestionsService = async (data: any) => {
+    try {
+        let { user_id, test_response_id, subject_id, chapter_id, ques_count, chap_name } = data;
+
+
+        const getData = await UserTestResponseColln.aggregate([
+            {
+                $match: {
+                    _id: new mongoose.Types.ObjectId(test_response_id),
+                }
+            }
+        ]);
+
+
+        const { response_sheet } = getData?.[0] || {};
+
+
+        const all_ques_ids = response_sheet?.map((eachQues: any) => eachQues?.ques_id);
+
+
+        const getQuestions = await QuestionColln.aggregate([
+            {
+                $match: {
+                    _id: { $in: all_ques_ids },
+                }
+            }
+        ]);
+
+
+
+
+        getQuestions?.map((eachQues) => {
+            const { _id } = eachQues;
+
+            const matchingDoc = response_sheet?.find((eachRes: any) => eachRes.ques_id?.toString() === _id?.toString());
+
+
+            eachQues.response_sheet_id = matchingDoc?._id || "";
+            eachQues.choosen_option_ids = matchingDoc?.choosen_option_ids || [];
+            eachQues.received_marks = matchingDoc?.received_marks || "";
+            eachQues.res_sts = matchingDoc?.res_sts || "";
+            eachQues.time_duration = matchingDoc?.time_duration || "";
+
+            eachQues?.options?.map((eachOption: any) => {
+
+                const findOption = eachQues.choosen_option_ids?.find((eachOptionId: any) => eachOptionId?.toString() === eachOption?._id?.toString());
+
+                if (findOption) eachOption.choosen = true;
+
+            });
+
+
+
+        });
+
+
+
+        return { test_response_id, quesData: getQuestions };
+    }
+    catch (error: any) {
+        console.log(error.message);
+        return { errMsg: error.message };
+    }
+};
+
+
+export const getTestListingQuestionsService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        let { user_id, subject_id, chapter_id } = data;
+
+        if (!chapter_id) {
+            chapter_id = null
+        } else {
+            chapter_id = new mongoose.Types.ObjectId(chapter_id);
+        };
+
+        const getData = await UserTestResponseColln.aggregate([
+            {
+                $match: {
+                    user_id: new mongoose.Types.ObjectId(user_id),
+                    subject_id: new mongoose.Types.ObjectId(subject_id),
+                    chapter_id: chapter_id,
+                }
+            },
+            { $sort: { updatedAt: -1 } },
+            { $limit: 10 },
+            {
+                $addFields: {
+                    ques_count: { $size: "$response_sheet" }
+                }
+            },
+            {
+                $project: {
+                    response_sheet: 0,
+                    updatedAt: 0,
+                    __v: 0,
+                }
+            },
+        ]);
+
+
+        const countData = await UserTestResponseColln.countDocuments({
+            user_id: new mongoose.Types.ObjectId(user_id),
+            subject_id: new mongoose.Types.ObjectId(subject_id),
+            chapter_id: chapter_id,
+        });
+
+
+
+        getData?.map((eachTest) => {
+            const ttlMarks = eachTest.ttl_test_marks ?? 0;
+            const achieved = eachTest.ttl_user_achieved_marks ?? 0;
+
+            const score =
+                ttlMarks > 0 ? (achieved / ttlMarks) * 100 : 0;
+
+            eachTest.score = score?.toFixed(2);
+
+        });
+
+
+
+        return res.status(200).send({ status: 200, data: { ttl_count: countData, getData } });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
+
+export const updateUserTestResponseService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { test_response_id, response_sheet_id, submission_sts, marks, res_sts, choosen_option_ids, time_duration } = data;
+
+        let received_marks = 0;
+        let user_submission_sts = 0;
+
+        if (res_sts === 1) received_marks = marks;
+        if (Number(submission_sts) !== 1 && Number(submission_sts)) user_submission_sts = Number(submission_sts);
+
+
+        const updateResponseSheet = await UserTestResponseColln.updateOne(
+            {
+                _id: new mongoose.Types.ObjectId(test_response_id),
+                "response_sheet._id": new mongoose.Types.ObjectId(response_sheet_id),
+            },
+            {
+                $set: {
+                    "response_sheet.$.choosen_option_ids": choosen_option_ids,
+                    "response_sheet.$.res_sts": res_sts,
+                    "response_sheet.$.received_marks": received_marks,
+                    "response_sheet.$.submission_sts": user_submission_sts,
+                },
+                $inc: {
+                    "response_sheet.$.time_duration": Math.max(time_duration, 0),
+                }
+            }
+        );
+
+
+        const findOneResponse = await UserTestResponseColln.findOne(
+            { _id: new mongoose.Types.ObjectId(test_response_id) }
+        );
+
+        const response_sheet = findOneResponse?.response_sheet || [];
+
+        let ttl_user_achieved_marks = 0;
+        let crct_ques_count = 0;
+        let wrng_ques_count = 0;
+        let notAttempted_ques_count = 0;
+
+        response_sheet?.map((eachQues) => {
+            const res_sts = eachQues?.res_sts;//1-Correct, 2-Wrong, 3-Not Attempted
+
+            ttl_user_achieved_marks += (eachQues?.received_marks ?? 0);
+
+            if (res_sts === 1) {
+                crct_ques_count += 1;
+            } else if (res_sts === 2) {
+                wrng_ques_count += 1;
+            } else if (res_sts === 3) {
+                notAttempted_ques_count += 1;
+            };
+
+        });
+
+
+        const updateData = await UserTestResponseColln.updateOne(
+            {
+                _id: new mongoose.Types.ObjectId(test_response_id),
+            },
+            {
+                $set: {
+                    ttl_user_achieved_marks: ttl_user_achieved_marks,
+                    crct_ques_count: crct_ques_count,
+                    wrng_ques_count: wrng_ques_count,
+                    notAttempted_ques_count: notAttempted_ques_count,
+                    updatedAt: IndianDateTime(),
+                }
+            }
+        );
+
+
+
+        return res.status(200).send({ status: 200, data: updateResponseSheet });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
+export const updateQuesService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { ques_id, explanation } = data;
+
+
+        const updateData = await QuestionColln.updateOne(
+            {
+                _id: new mongoose.Types.ObjectId(ques_id),
+            },
+            {
+                $set: {
+                    explanation: explanation,
+                    updatedAt: IndianDateTime(),
+                }
+            }
+        );
+
+
+
+        return res.status(200).send({ status: 200, data: updateData });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
 
 
 
