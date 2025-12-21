@@ -569,7 +569,7 @@ export const updateUserTestResponseService = async (req: Request, res: Response)
         if (res_sts === 1) received_marks = marks;
         if (Number(submission_sts) !== 1 && Number(submission_sts)) user_submission_sts = Number(submission_sts);
 
-        console.log(user_submission_sts);
+        // console.log(user_submission_sts);
 
         const updateResponseSheet = await UserTestResponseColln.updateOne(
             {
