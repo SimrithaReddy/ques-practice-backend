@@ -6,6 +6,8 @@ import UserColln from "../schemas/userSchema";
 import UserTestResponseColln from "../schemas/userTestResponseSchema";
 import QuestionColln from "../schemas/questionSchema";
 import { IndianDateTime } from "../utils/timeStamps";
+import OpenAI from "openai";
+
 
 
 export const insertAllQuestionsService = async (req: Request, res: Response) => {
@@ -733,6 +735,121 @@ export const updateQuesService = async (req: Request, res: Response) => {
 };
 
 
+export const generateQuestionsByAIService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { subject_name, chap_name, count } = data;
+
+
+
+        const numCount = Math.max(Number(count), 10);
+
+        const topicText = chap_name
+            ? `subject "${subject_name}" and chapter "${chap_name}"`
+            : `subject "${subject_name}"`;
+
+        const prompt = `
+Generate ${numCount} multiple choice questions on ${topicText}.
+Return ONLY valid JSON in the following format:
+
+[
+  {
+    "question": "<b>Question text</b>",
+    "options": [
+      { "key": "A", "text": "Option text", "answerSts": false },
+      { "key": "B", "text": "Option text", "answerSts": false },
+      { "key": "C", "text": "Option text", "answerSts": true },
+      { "key": "D", "text": "Option text", "answerSts": false }
+    ],
+    "marks": 1
+  }
+]
+
+Rules:
+- Only ONE option must have answerSts = true
+- Use HTML tags like <b>, <i> where required
+- No explanations
+- No extra text outside JSON
+- Questions must match GATE / ESE / TSPSC AEE level
+- Avoid vague theory questions
+`;
+
+
+
+
+        const openai = new OpenAI({
+            apiKey: process.env.GROQ_API_KEY,
+            baseURL: "https://api.groq.com/openai/v1"
+        });
+
+        const MODELS = [
+            "llama-3.1-70b-versatile",
+            "mixtral-8x7b-32768",
+            "llama-3.1-8b-instant"
+        ];
+
+        let questions = null;
+
+        for (const model of MODELS) {
+            try {
+                const response: any = await openai.chat.completions.create({
+                    model,
+                    messages: [{ role: "user", content: prompt }],
+                    temperature: 0.2
+                });
+
+                const raw = response.choices[0].message.content.trim();
+
+                // ❌ If format is wrong, skip this model
+                if (!raw.startsWith("[")) {
+                    console.warn(`⚠️ Invalid format from ${model}, trying next...`);
+                    continue;
+                }
+
+                // 4️⃣ JSON parse validation
+                const parsed = JSON.parse(raw);
+
+                // 5️⃣ Final semantic check (must be an array)
+                if (!Array.isArray(parsed)) {
+                    console.warn(`⚠️ Parsed data not an array from ${model}`);
+                    continue;
+                };
+
+                // ✅ SUCCESS — all checks passed
+                questions = parsed;
+                console.log(`✅ Model succeeded: ${model}`);
+                break; // 🔥 NOW we break because it truly worked
+
+            } catch (err: any) {
+                console.warn(`❌ Model error: ${model}`, err.message);
+                continue; // Try next model
+            }
+        };
+
+
+        if (!questions) {
+            return res.status(503).json({
+                success: false,
+                errorCode: "AI_GENERATION_FAILED",
+                message: "Unable to generate questions at the moment. Please try again.",
+                details: "All AI models returned invalid output"
+            });
+        };
+
+
+
+
+
+
+        return res.status(200).send({ status: 200, data: questions });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
 
 
 
