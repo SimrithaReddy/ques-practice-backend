@@ -496,6 +496,8 @@ const getUserTestResponseQuestionsService = async (data: any) => {
 };
 
 
+
+
 export const getTestListingQuestionsService = async (req: Request, res: Response) => {
     try {
         const data = req.body;
@@ -503,10 +505,10 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
 
         let { user_id, subject_id, chapter_id, page } = data;
 
-        if (!chapter_id) {
-            chapter_id = null
-        } else {
-            chapter_id = new mongoose.Types.ObjectId(chapter_id);
+        const chapterQueryObj: any = {};
+
+        if (chapter_id) {
+            chapterQueryObj["chapter_id"] = new mongoose.Types.ObjectId(chapter_id);
         };
 
         const pageNum = Number(page) || 1;   // page number
@@ -518,7 +520,7 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
                 $match: {
                     user_id: new mongoose.Types.ObjectId(user_id),
                     subject_id: new mongoose.Types.ObjectId(subject_id),
-                    chapter_id: chapter_id,
+                    ...chapterQueryObj
                 }
             },
             { $sort: { updatedAt: -1 } },
@@ -558,7 +560,7 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
         const countData = await UserTestResponseColln.countDocuments({
             user_id: new mongoose.Types.ObjectId(user_id),
             subject_id: new mongoose.Types.ObjectId(subject_id),
-            chapter_id: chapter_id,
+            ...chapterQueryObj,
         });
 
 
@@ -601,7 +603,6 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
         res.status(500).json({ message: error.message });
     }
 };
-
 
 
 export const updateUserTestResponseService = async (req: Request, res: Response) => {
