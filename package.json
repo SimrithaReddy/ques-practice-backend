@@ -24,7 +24,8 @@
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
     "express-fileupload": "^1.5.2",
-    "mongoose": "^9.0.2"
+    "mongoose": "^9.0.2",
+    "openai": "^6.15.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
