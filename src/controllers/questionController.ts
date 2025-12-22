@@ -147,6 +147,11 @@ export const getChaptersService = async (req: Request, res: Response) => {
             }
         ]);
 
+        const chapters = insertData?.[0]?.chapters || [];
+
+        if (chapters?.length) {
+            chapters.unshift({ chap_name: "None", _id: "" });
+        };
 
         return res.status(200).send({ data: insertData?.[0]?.chapters || [] });
     }
@@ -302,7 +307,9 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
                     ...noMatchAllQuesIdsQuery
                 }
             },
-            { $limit: Number(ques_count) }
+            {
+                $sample: { size: Number(ques_count) }  // Randomly selects N documents
+            }
         ]);
 
         // console.log(JSON.stringify([
@@ -492,7 +499,7 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
         const data = req.body;
         const params: any = req.query;
 
-        let { user_id, subject_id, chapter_id } = data;
+        let { user_id, subject_id, chapter_id, page } = data;
 
         if (!chapter_id) {
             chapter_id = null
@@ -500,7 +507,11 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
             chapter_id = new mongoose.Types.ObjectId(chapter_id);
         };
 
-        const getData = await UserTestResponseColln.aggregate([
+        const pageNum = Number(page) || 1;   // page number
+        const limit = 10;
+        const skip = (pageNum - 1) * limit;
+
+        const getData: any = await UserTestResponseColln.aggregate([
             {
                 $match: {
                     user_id: new mongoose.Types.ObjectId(user_id),
@@ -509,20 +520,37 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
                 }
             },
             { $sort: { updatedAt: -1 } },
-            { $limit: 10 },
             {
-                $addFields: {
-                    ques_count: { $size: "$response_sheet" }
+                $facet: {
+                    additionalData: [
+                        {
+                            $group: {
+                                _id: null,
+                                ttl_test_marks: { $sum: "$ttl_test_marks" },
+                                ttl_user_achieved_marks: { $sum: "$ttl_user_achieved_marks" },
+                            }
+                        }
+                    ],
+                    quesData: [
+                        { $skip: skip },      // 👈 page based
+                        { $limit: limit },
+                        {
+                            $addFields: {
+                                ques_count: { $size: "$response_sheet" }
+                            }
+                        },
+                        {
+                            $project: {
+                                response_sheet: 0,
+                                updatedAt: 0,
+                                __v: 0,
+                            }
+                        },
+                    ]
                 }
-            },
-            {
-                $project: {
-                    response_sheet: 0,
-                    updatedAt: 0,
-                    __v: 0,
-                }
-            },
+            }
         ]);
+
 
 
         const countData = await UserTestResponseColln.countDocuments({
@@ -533,7 +561,10 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
 
 
 
-        getData?.map((eachTest) => {
+        const { additionalData, quesData } = getData?.[0] || {};
+
+
+        quesData?.map((eachTest: any) => {
             const ttlMarks = eachTest.ttl_test_marks ?? 0;
             const achieved = eachTest.ttl_user_achieved_marks ?? 0;
 
@@ -545,8 +576,23 @@ export const getTestListingQuestionsService = async (req: Request, res: Response
         });
 
 
+        const { ttl_test_marks, ttl_user_achieved_marks } = additionalData?.[0] || {};
 
-        return res.status(200).send({ status: 200, data: { ttl_count: countData, getData } });
+        const score =
+            ttl_test_marks > 0 ? (ttl_user_achieved_marks / ttl_test_marks) * 100 : 0;
+
+        return res.status(200).send({
+            status: 200,
+            data: {
+                ttl_count: countData,
+                additionalData: {
+                    ttl_test_marks,
+                    ttl_user_achieved_marks,
+                    score: score?.toFixed(2),
+                },
+                getData: quesData
+            }
+        });
     }
     catch (error: any) {
         console.log(error.message);
@@ -571,19 +617,19 @@ export const updateUserTestResponseService = async (req: Request, res: Response)
 
         // console.log(user_submission_sts);
 
-        const updateSubStsObj:any={};
+        const updateSubStsObj: any = {};
 
-        if(Number(user_submission_sts)){
- if(Number(user_submission_sts)===1){
-updateSubStsObj["submission_sts"]=user_submission_sts
-            
-        }else if(Number(user_submission_sts)===2){
-updateSubStsObj["submission_sts"]=user_submission_sts
-            
+        if (Number(user_submission_sts)) {
+            if (Number(user_submission_sts) === 1) {
+                updateSubStsObj["submission_sts"] = user_submission_sts
+
+            } else if (Number(user_submission_sts) === 2) {
+                updateSubStsObj["submission_sts"] = user_submission_sts
+
+            };
+
         };
-            
-        };
-        
+
         const updateResponseSheet = await UserTestResponseColln.updateOne(
             {
                 _id: new mongoose.Types.ObjectId(test_response_id),
