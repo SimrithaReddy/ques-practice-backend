@@ -288,7 +288,7 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
             noMatchAllQuesIdsQuery._id = { $nin: all_ques_ids };
         };
         if (wrong_ques_ids?.length) {
-            noMatchWrongQuesIdsQuery._id = { $nin: wrong_ques_ids };
+            noMatchWrongQuesIdsQuery._id = { $in: wrong_ques_ids };
         };
 
 
