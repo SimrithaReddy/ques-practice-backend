@@ -571,6 +571,19 @@ export const updateUserTestResponseService = async (req: Request, res: Response)
 
         // console.log(user_submission_sts);
 
+        const updateSubStsObj:any={};
+
+        if(Number(user_submission_sts)){
+ if(Number(user_submission_sts)===1){
+updateSubStsObj["submission_sts"]=user_submission_sts
+            
+        }else if(Number(user_submission_sts)===2){
+updateSubStsObj["submission_sts"]=user_submission_sts
+            
+        };
+            
+        };
+        
         const updateResponseSheet = await UserTestResponseColln.updateOne(
             {
                 _id: new mongoose.Types.ObjectId(test_response_id),
@@ -581,7 +594,7 @@ export const updateUserTestResponseService = async (req: Request, res: Response)
                     "response_sheet.$.choosen_option_ids": choosen_option_ids,
                     "response_sheet.$.res_sts": res_sts,
                     "response_sheet.$.received_marks": received_marks,
-                    submission_sts: user_submission_sts,
+                    ...updateSubStsObj,
                 },
                 $inc: {
                     "response_sheet.$.time_duration": Math.max(time_duration, 0),
