@@ -1,5 +1,5 @@
 import express from "express";
-import { insertAllQuestionsService, addSubjectService, addChaptersService, updateChaptersService, deleteChaptersService, getChaptersService, getSubjectsService, signInService, getTestQuestionsService, getTestListingQuestionsService, updateUserTestResponseService, updateQuesService } from "./controllers/questionController";
+import { insertAllQuestionsService, addSubjectService, addChaptersService, updateChaptersService, deleteChaptersService, getChaptersService, getSubjectsService, signInService, getTestQuestionsService, getTestListingQuestionsService, updateUserTestResponseService, updateQuesService, generateQuestionsByAIService } from "./controllers/questionController";
 
 
 
@@ -20,6 +20,7 @@ app.post('/getTestQuestions', getTestQuestionsService);
 app.post('/getTestListings', getTestListingQuestionsService);
 app.put('/updateTestResponse', updateUserTestResponseService);
 app.put('/updateQuestions', updateQuesService);
+app.post('/generateQuestionsByAI', generateQuestionsByAIService);
 
 
 
