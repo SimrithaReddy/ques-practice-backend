@@ -1047,7 +1047,7 @@ export const getAdminQuestionsListingService = async (req: Request, res: Respons
 
         const { user_id, subject_id, chapter_id, limit, page, difficulty } = data;
 
-        console.log(data);
+        // console.log(data);
         const chapterObjQuery: any = {};
 
 
