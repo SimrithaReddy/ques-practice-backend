@@ -403,12 +403,13 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
             const response_sheet = addData?.response_sheet || [];
 
 
-            resultantQuestionsArr?.map((eachQues) => {
+            resultantQuestionsArr?.map((eachQues, i) => {
                 const { _id } = eachQues;
 
                 const matchingDoc = response_sheet?.find((eachRes: any) => eachRes.ques_id?.toString() === _id?.toString());
 
                 eachQues.response_sheet_id = matchingDoc?._id || "";
+                eachQues.ques_seq = i + 1 || 1;
             });
 
 
@@ -469,6 +470,7 @@ const getUserTestResponseQuestionsService = async (data: any) => {
 
             eachQues.response_sheet_id = matchingDoc?._id || "";
             eachQues.choosen_option_ids = matchingDoc?.choosen_option_ids || [];
+            eachQues.ques_seq = matchingDoc?.ques_seq || 1;
             eachQues.received_marks = matchingDoc?.received_marks || "";
             eachQues.res_sts = matchingDoc?.res_sts || "";
             eachQues.time_duration = matchingDoc?.time_duration || "";
@@ -485,9 +487,12 @@ const getUserTestResponseQuestionsService = async (data: any) => {
 
         });
 
+        const sortedQuestions = getQuestions.sort(
+            (a, b) => a.ques_seq - b.ques_seq
+        );
 
 
-        return { test_response_id, quesData: getQuestions };
+        return { test_response_id, quesData: sortedQuestions };
     }
     catch (error: any) {
         console.log(error.message);
@@ -849,6 +854,320 @@ Rules:
     catch (error: any) {
         console.log(error.message);
         res.status(500).json({ message: error.message });
+    }
+};
+
+export const getChapterWiseScoresService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { user_id, subject_id, chapter_id } = data;
+
+        console.log(data);
+
+        const chapterObjQuery: any = {};
+        let groupKey = "$subject_id";
+        let type = "subject";
+
+
+
+        if (subject_id) {
+            chapterObjQuery["subject_id"] = new mongoose.Types.ObjectId(subject_id);
+            groupKey = "$chapter_id";
+            type = "chapter";
+        };
+        if (chapter_id) {
+            chapterObjQuery["chapter_id"] = new mongoose.Types.ObjectId(chapter_id);
+        };
+
+
+        const updateData = await UserTestResponseColln.aggregate([
+            {
+                $match: {
+                    user_id: new mongoose.Types.ObjectId(user_id),
+                    ...chapterObjQuery,
+                }
+            },
+            {
+                $group: {
+                    _id: groupKey,
+                    ttl_test_marks: { $sum: "$ttl_test_marks" },
+                    ttl_user_achieved_marks: { $sum: "$ttl_user_achieved_marks" },
+                    tests_taken: { $sum: 1 },
+                }
+            }
+        ]);
+
+
+
+        console.log(updateData, UserTestResponseColln, "updateData>>>>>>>>>>>");
+
+
+
+
+        if (!updateData?.length) return res.status(204).send({ status: 204, errMsg: "No Data Found." });
+
+
+
+        const _ids = updateData?.map((eachData) => eachData._id);
+
+
+        let resultantObj: any = {
+            type,
+            overAllScore: 0,
+            ttl_test_marks: 0,
+            ttl_user_achieved_marks: 0,
+            overAllTestsTaken: 0,
+            tests_taken: 0,
+            arr: [],
+            aboveLine: 0,
+            belowLine: 0,
+        };
+
+
+
+        if (type === "subject") {
+
+            const { subjectObj, chapterObj } = await getAllNamesService({ subject_ids: _ids, chapter_ids: [] });
+
+            updateData?.forEach((eachSub) => {
+                const { _id, ttl_test_marks, ttl_user_achieved_marks, tests_taken } = eachSub;
+
+                const marks = Number(ttl_test_marks);
+                const user_achieved_marks = Number(ttl_user_achieved_marks);
+                const user_tests_taken = Number(tests_taken);
+
+
+                const subject_name = subjectObj?.[_id?.toString()] || "";
+
+                if (subject_name) {
+
+                    resultantObj.ttl_test_marks += Number.isFinite(marks) ? marks : 0;
+                    resultantObj.ttl_user_achieved_marks += Number.isFinite(user_achieved_marks) ? user_achieved_marks : 0;
+                    resultantObj.tests_taken += Number.isFinite(user_tests_taken) ? user_tests_taken : 0;
+
+                    const score =
+                        marks > 0 ? (user_achieved_marks / marks) * 100 : 0;
+
+                    if (score < 80) {
+                        resultantObj.belowLine += 1;
+                    } else {
+                        resultantObj.aboveLine += 1;
+                    };
+
+
+                    resultantObj.arr.push({
+                        subject_id: _id,
+                        subject_name: subject_name,
+                        ttl_test_marks,
+                        ttl_user_achieved_marks,
+                        tests_taken,
+                        score: score?.toFixed(2)
+                    });
+
+                };
+
+            });
+
+
+
+        } else {
+
+            const { subjectObj, chapterObj } = await getAllNamesService({ subject_ids: [subject_id], chapter_ids: _ids });
+
+
+            console.log(chapterObj, "chapterObj>>>>>>>>>>>");
+
+
+
+            updateData?.forEach((eachSub) => {
+                const { _id, ttl_test_marks, ttl_user_achieved_marks, tests_taken } = eachSub;
+
+                const marks = Number(ttl_test_marks);
+                const user_achieved_marks = Number(ttl_user_achieved_marks);
+                const user_tests_taken = Number(tests_taken);
+
+
+                const chapter_name = chapterObj?.[_id?.toString()] || "";
+
+                if (chapter_name) {
+
+                    resultantObj.ttl_test_marks += Number.isFinite(marks) ? marks : 0;
+                    resultantObj.ttl_user_achieved_marks += Number.isFinite(user_achieved_marks) ? user_achieved_marks : 0;
+                    resultantObj.tests_taken += Number.isFinite(user_tests_taken) ? user_tests_taken : 0;
+
+
+                    const score =
+                        marks > 0 ? (user_achieved_marks / marks) * 100 : 0;
+
+
+                    if (score < 80) {
+                        resultantObj.belowLine += 1;
+                    } else {
+                        resultantObj.aboveLine += 1;
+                    };
+
+                    resultantObj.arr.push({
+                        chap_id: _id,
+                        chap_name: chapter_name,
+                        ttl_test_marks,
+                        ttl_user_achieved_marks,
+                        tests_taken,
+                        score: score?.toFixed(2)
+                    });
+
+                };
+
+            });
+
+        };
+
+
+        const score =
+            resultantObj.ttl_test_marks > 0 ? (resultantObj.ttl_user_achieved_marks / resultantObj.ttl_test_marks) * 100 : 0;
+
+        resultantObj.overAllScore = score?.toFixed(2);
+
+
+        return res.status(200).send({ status: 200, data: resultantObj });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
+
+export const getAdminQuestionsListingService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { user_id, subject_id, chapter_id, limit, page, difficulty } = data;
+
+        console.log(data);
+        const chapterObjQuery: any = {};
+
+
+        if (subject_id) {
+            chapterObjQuery["subject_id"] = new mongoose.Types.ObjectId(subject_id);
+        };
+        if (chapter_id) {
+            chapterObjQuery["chapter_id"] = new mongoose.Types.ObjectId(chapter_id);
+        };
+        if (difficulty) {
+            chapterObjQuery["difficulty"] = difficulty;
+        };
+
+        const pageNum = Number(page) || 1;
+        const pageSize = Number(limit) || 10;
+
+        const skip = (pageNum - 1) * pageSize;
+
+
+        const updateData = await QuestionColln.aggregate([
+            {
+                $match: {
+                    ...chapterObjQuery,
+                },
+            },
+            { $sort: { question: 1 } },   // optional but recommended
+            { $skip: skip },
+            { $limit: pageSize }
+        ]);
+
+        const countData = await QuestionColln.countDocuments({
+            ...chapterObjQuery,
+        });
+
+
+
+
+
+        return res.status(200).send({
+            status: 200,
+            data:
+            {
+                additionalData: {
+                    totalCount: countData
+                },
+                questionsArr: updateData
+            }
+        });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+
+const getAllNamesService = async (data: any) => {
+    try {
+
+        const { subject_ids, chapter_ids } = data;
+
+
+        const objectIdSubIds = subject_ids?.map((eachId: any) => new mongoose.Types.ObjectId(eachId));
+        const objectIdChapterIds = chapter_ids?.map((eachId: any) => new mongoose.Types.ObjectId(eachId));
+
+
+        const chapterQuery = [];
+
+        if (objectIdChapterIds?.length) {
+            chapterQuery.push({ $match: { "chapters._id": { $in: objectIdChapterIds } } });
+        };
+
+
+        const getSubjectsData = await subjectsColln.aggregate([
+            {
+                $match: {
+                    _id: { $in: objectIdSubIds }
+                }
+            },
+            { $unwind: "$chapters" },
+            ...chapterQuery,
+            {
+                $group: {
+                    _id: "$_id",
+                    name: { $first: "$name" },
+                    chapters: { $addToSet: "$chapters" }
+                }
+            }
+        ]);
+
+        console.log(getSubjectsData, subjectsColln, "subjectsColln>>>>>>>>>>>");
+
+        const subjectObj: any = {};
+        const chapterObj: any = {};
+
+        console.log(getSubjectsData);
+
+        getSubjectsData?.map((eachSub) => {
+
+            const { _id, name, chapters } = eachSub;
+
+            subjectObj[_id?.toString()] = name;
+
+            chapters?.map((eachChap: any) => {
+
+                const { _id: chapId, chap_name } = eachChap;
+
+                chapterObj[chapId?.toString()] = chap_name;
+
+            });
+
+        });
+
+
+
+        return { subjectObj, chapterObj };
+    }
+    catch (error: any) {
+        console.log("getAllNamesService: ", error.message);
+        return { sts: 500, errMsg: error.message };
     }
 };
 

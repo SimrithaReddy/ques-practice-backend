@@ -17,6 +17,7 @@ const userTestResponseSchema = new mongoose.Schema(
         response_sheet: [
             {
                 ques_id: { type: Schema.Types.ObjectId, required: true },
+                ques_seq: { type: Number, required: true },
                 choosen_option_ids: [{ type: Schema.Types.ObjectId }],
                 marks: { type: Number, default: 1 },
                 received_marks: { type: Number, default: 0 },
@@ -29,7 +30,7 @@ const userTestResponseSchema = new mongoose.Schema(
     }
 );
 
-const UserTestResponseColln = mongoose.model("user_test_response", userTestResponseSchema);
+const UserTestResponseColln = mongoose.model("user_test_responses", userTestResponseSchema);
 
 export default UserTestResponseColln;
 
