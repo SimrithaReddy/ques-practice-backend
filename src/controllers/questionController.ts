@@ -224,7 +224,7 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
         const data = req.body;
         const params: any = req.query;
 
-        let { user_id, test_response_id, subject_id, chapter_id, ques_count, chap_name } = data;
+        let { user_id, test_response_id, subject_id, chapter_id, ques_count, chap_name, difficulty } = data;
 
         if (!chapter_id) {
             chapter_id = null
@@ -296,6 +296,11 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
         };
         if (wrong_ques_ids?.length) {
             noMatchWrongQuesIdsQuery._id = { $in: wrong_ques_ids };
+        };
+        const diffSet = new Set(["easy", "medium", "hard"]);
+
+        if (diffSet.has(difficulty)) {
+            noMatchAllQuesIdsQuery["difficulty"] = difficulty;
         };
 
 
@@ -1168,6 +1173,29 @@ const getAllNamesService = async (data: any) => {
     catch (error: any) {
         console.log("getAllNamesService: ", error.message);
         return { sts: 500, errMsg: error.message };
+    }
+};
+
+
+export const deleteUserTestResponseService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { test_response_ids } = data;
+
+
+        const objectIdTestResponseIds = test_response_ids?.map((eachId: any) => new mongoose.Types.ObjectId(eachId));
+
+        const updateData = await UserTestResponseColln.deleteMany({ _id: { $in: objectIdTestResponseIds } });
+
+
+
+        return res.status(200).send({ status: 200, data: updateData });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(500).json({ message: error.message });
     }
 };
 
