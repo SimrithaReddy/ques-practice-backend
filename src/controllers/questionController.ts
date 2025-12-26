@@ -40,7 +40,7 @@ export const addSubjectService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData.length });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ message: error.message });
     }
 };
 
