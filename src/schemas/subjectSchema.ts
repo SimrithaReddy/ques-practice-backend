@@ -4,6 +4,7 @@ import { IndianDateTime } from "../utils/timeStamps";
 const subjectSchema = new mongoose.Schema(
     {
         name: { type: String, required: true, unique: true },
+        civil_sub: { type: Number, default: 0 },
         chapters: [
             {
                 chap_name: { type: String, required: true }

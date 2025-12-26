@@ -133,11 +133,30 @@ export const getChaptersService = async (req: Request, res: Response) => {
 
         const { subject_id } = params;
 
+        const { user_id } = data;
+
+        if (!user_id) {
+            res.status(500).json({ errMsg: "user_id is required." });
+        };
+
+
+        const findUser = await UserColln.findById(user_id).select('is_admin');
+        const is_admin = findUser?.is_admin ?? 0;
+
+        const civilSubQueryObj: any = {};
+
+        if (is_admin === 0) {
+            civilSubQueryObj["civil_sub"] = 0;
+        } else if (is_admin === 1) {
+            civilSubQueryObj["civil_sub"] = 1;
+        };
+
 
         const insertData = await subjectsColln.aggregate([
             {
                 $match: {
-                    _id: new mongoose.Types.ObjectId(subject_id)
+                    _id: new mongoose.Types.ObjectId(subject_id),
+                    ...civilSubQueryObj
                 }
             },
             {
@@ -168,8 +187,27 @@ export const getSubjectsService = async (req: Request, res: Response) => {
         const data = req.body;
         const params: any = req.query;
 
+        const { user_id } = data;
+
+        if (!user_id) {
+            res.status(500).json({ errMsg: "user_id is required." });
+        };
+
+
+        const findUser = await UserColln.findById(user_id).select('is_admin');
+        const is_admin = findUser?.is_admin ?? 0;
+
+        const civilSubQuery: any = [];
+
+        if (is_admin === 0) {
+            civilSubQuery.push({ $match: { civil_sub: 0 } });
+        } else if (is_admin === 1) {
+            civilSubQuery.push({ $match: { civil_sub: 1 } });
+        };
+
 
         const insertData = await subjectsColln.aggregate([
+            ...civilSubQuery,
             {
                 $project: {
                     _id: 1,
@@ -182,7 +220,7 @@ export const getSubjectsService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ errMsg: error.message });
     }
 };
 
@@ -214,10 +252,34 @@ export const signInService = async (req: Request, res: Response) => {
     }
     catch (error: any) {
         console.log(error.message);
-        res.status(500).json({ message: error.message });
+        res.status(200).json({ message: error.message });
     }
 };
 
+export const signUpService = async (req: Request, res: Response) => {
+    try {
+        const data = req.body;
+        const params: any = req.query;
+
+        const { email, pswd } = data;
+
+
+        const insertData = await UserColln.create({
+            email: email,
+            name: email,
+            pswd: pswd
+        });
+
+
+
+
+        return res.status(200).send({ status: 200, data: insertData });
+    }
+    catch (error: any) {
+        console.log(error.message);
+        res.status(200).json({ message: error.message });
+    }
+};
 
 export const getTestQuestionsService = async (req: Request, res: Response) => {
     try {
