@@ -27,7 +27,7 @@ export const insertAllQuestionsService = async (req: Request, res: Response) => 
         return res.status(200).send({ data: insertData.length });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ message: error.message });
     }
 };
 
@@ -40,7 +40,7 @@ export const addSubjectService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData.length });
     }
     catch (error: any) {
-        res.status(500).json({ message: error.message });
+        res.status(200).json({ message: error.message });
     }
 };
 
@@ -64,7 +64,7 @@ export const addChaptersService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ message: error.message });
     }
 };
 
@@ -94,7 +94,7 @@ export const updateChaptersService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ message: error.message });
     }
 };
 
@@ -121,7 +121,7 @@ export const deleteChaptersService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ message: error.message });
     }
 };
 
@@ -177,7 +177,7 @@ export const getChaptersService = async (req: Request, res: Response) => {
         return res.status(200).send({ data: insertData?.[0]?.chapters || [] });
     }
     catch (error: any) {
-        res.status(500).json({ message: "Unknown error occurred" });
+        res.status(500).json({ message: error.message });
     }
 };
 
