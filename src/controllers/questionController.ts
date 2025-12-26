@@ -465,6 +465,12 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
 
 
         if (toAddPayload?.response_sheet?.length) {
+
+            toAddPayload.response_sheet?.map((eachQues: any, i: number) => {
+                eachQues.ques_seq = i + 1 || 1;
+            });
+
+
             const addData: any = await UserTestResponseColln.create(toAddPayload);
 
             const response_sheet = addData?.response_sheet || [];
@@ -476,7 +482,7 @@ export const getTestQuestionsService = async (req: Request, res: Response) => {
                 const matchingDoc = response_sheet?.find((eachRes: any) => eachRes.ques_id?.toString() === _id?.toString());
 
                 eachQues.response_sheet_id = matchingDoc?._id || "";
-                eachQues.ques_seq = i + 1 || 1;
+                eachQues.ques_seq = matchingDoc?.ques_seq || 1;
             });
 
 
